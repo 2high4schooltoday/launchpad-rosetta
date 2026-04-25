@@ -338,67 +338,74 @@ struct PendingDocument {
 }
 
 impl CatalogBuilder {
-    pub fn add_rosetta_str(mut self, bundle: &str, source_name: &str, text: &str) -> Result<Self> {
+    pub fn push_rosetta_str(&mut self, bundle: &str, source_name: &str, text: &str) -> Result<()> {
         let document = parse_rosetta_document(source_name, text)?;
         self.documents.push(PendingDocument {
             bundle: bundle.to_owned(),
             document,
         });
+        Ok(())
+    }
+
+    pub fn add_rosetta_str(mut self, bundle: &str, source_name: &str, text: &str) -> Result<Self> {
+        self.push_rosetta_str(bundle, source_name, text)?;
         Ok(self)
     }
 
-    pub fn add_rosetta_path(mut self, bundle: &str, path: &Path) -> Result<Self> {
+    pub fn push_rosetta_path(&mut self, bundle: &str, path: &Path) -> Result<()> {
         let contents = fs::read_to_string(path)
             .with_context(|| format!("failed to read Rosetta file `{}`", path.display()))?;
-        let document = parse_rosetta_document(&path.display().to_string(), &contents)?;
+        self.push_rosetta_str(bundle, &path.display().to_string(), &contents)
+    }
+
+    pub fn add_rosetta_path(mut self, bundle: &str, path: &Path) -> Result<Self> {
+        self.push_rosetta_path(bundle, path)?;
+        Ok(self)
+    }
+
+    pub fn push_json_compat_str(
+        &mut self,
+        bundle: &str,
+        locale: &str,
+        source_name: &str,
+        text: &str,
+    ) -> Result<()> {
+        let document = parse_json_compat_document(locale, source_name, text)?;
         self.documents.push(PendingDocument {
             bundle: bundle.to_owned(),
             document,
         });
+        Ok(())
+    }
+
+    pub fn add_json_compat_str(
+        mut self,
+        bundle: &str,
+        locale: &str,
+        source_name: &str,
+        text: &str,
+    ) -> Result<Self> {
+        self.push_json_compat_str(bundle, locale, source_name, text)?;
         Ok(self)
     }
 
-    pub fn add_json_compat_path(mut self, bundle: &str, locale: &str, path: &Path) -> Result<Self> {
+    pub fn push_json_compat_path(
+        &mut self,
+        bundle: &str,
+        locale: &str,
+        path: &Path,
+    ) -> Result<()> {
         let contents = fs::read_to_string(path).with_context(|| {
             format!(
                 "failed to read compatibility locale file `{}`",
                 path.display()
             )
         })?;
-        let parsed: serde_json::Value = serde_json::from_str(&contents)
-            .with_context(|| format!("failed to parse json locale file `{}`", path.display()))?;
-        let mut entries = Vec::new();
-        let map = parsed.as_object().ok_or_else(|| {
-            anyhow!(
-                "json locale file `{}` must be a flat object",
-                path.display()
-            )
-        })?;
-        for (key, value) in map {
-            let Some(text) = value.as_str() else {
-                bail!(
-                    "json locale file `{}` key `{key}` must map to text",
-                    path.display()
-                );
-            };
-            entries.push(RosettaEntry {
-                key: key.clone(),
-                annotations: BTreeMap::new(),
-                value: Entry::Value(text.to_owned()),
-            });
-        }
-        self.documents.push(PendingDocument {
-            bundle: bundle.to_owned(),
-            document: RosettaDocument {
-                format_version: 1,
-                locale: normalize_locale_tag(locale),
-                direction: Some("ltr".to_owned()),
-                fallback: None,
-                plural_rule: default_plural_rule_for_locale(locale),
-                ordinal_rule: Some(default_ordinal_rule_for_locale(locale)),
-                entries,
-            },
-        });
+        self.push_json_compat_str(bundle, locale, &path.display().to_string(), &contents)
+    }
+
+    pub fn add_json_compat_path(mut self, bundle: &str, locale: &str, path: &Path) -> Result<Self> {
+        self.push_json_compat_path(bundle, locale, path)?;
         Ok(self)
     }
 
@@ -593,6 +600,34 @@ struct RosettaEntry {
     key: String,
     annotations: BTreeMap<String, String>,
     value: Entry,
+}
+
+fn parse_json_compat_document(locale: &str, source_name: &str, text: &str) -> Result<RosettaDocument> {
+    let parsed: serde_json::Value = serde_json::from_str(text)
+        .with_context(|| format!("failed to parse json locale file `{source_name}`"))?;
+    let mut entries = Vec::new();
+    let map = parsed
+        .as_object()
+        .ok_or_else(|| anyhow!("json locale file `{source_name}` must be a flat object"))?;
+    for (key, value) in map {
+        let Some(text) = value.as_str() else {
+            bail!("json locale file `{source_name}` key `{key}` must map to text");
+        };
+        entries.push(RosettaEntry {
+            key: key.clone(),
+            annotations: BTreeMap::new(),
+            value: Entry::Value(text.to_owned()),
+        });
+    }
+    Ok(RosettaDocument {
+        format_version: 1,
+        locale: normalize_locale_tag(locale),
+        direction: Some("ltr".to_owned()),
+        fallback: None,
+        plural_rule: default_plural_rule_for_locale(locale),
+        ordinal_rule: Some(default_ordinal_rule_for_locale(locale)),
+        entries,
+    })
 }
 
 fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocument> {
