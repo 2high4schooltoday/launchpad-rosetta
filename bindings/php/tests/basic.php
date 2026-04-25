@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/LaunchpadRosetta.php';
+
+use Launchpad\Rosetta\Args;
+use Launchpad\Rosetta\CatalogBuilder;
+use Launchpad\Rosetta\Gender;
+use Launchpad\Rosetta\Rosetta;
+
+function expect(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+$sample = <<<'LPR'
+--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+hello = Hello, {name}!
+plain = Welcome
+
+invite
+  {host, count: cardinal, role: select}
+  | one + admin = {host} invited one admin
+  | one + * = {host} invited one person
+  | other + admin = {host} invited {count} admins
+  | other + * = {host} invited {count} people
+  | * + * = {host} invited {count} people
+LPR;
+
+$catalog = (new CatalogBuilder())
+    ->addRosettaString('project', 'sample.lpr', $sample)
+    ->addJsonCompatString('legacy', 'en', 'legacy.json', '{"farewell":"Bye"}')
+    ->build();
+
+$translator = $catalog->translator('en-US');
+expect(
+    $translator->format('project', 'hello', (new Args())->text('name', 'World')) === 'Hello, World!',
+    'translator text formatting failed'
+);
+expect(
+    $translator->format(
+        'project',
+        'invite',
+        (new Args())
+            ->text('host', 'Launchpad')
+            ->cardinal('count', 4)
+            ->select('role', 'admin')
+    ) === 'Launchpad invited 4 admins',
+    'selector formatting failed'
+);
+expect($translator->text('legacy', 'farewell') === 'Bye', 'json compat loading failed');
+
+$locale = $catalog->localeContext('en', 'project');
+expect($locale->text('plain') === 'Welcome', 'locale context text failed');
+expect($locale->text('missing') === 'missing', 'locale context key fallback failed');
+expect(
+    $locale->format('hello', (new Args())->text('name', 'Quentin')) === 'Hello, Quentin!',
+    'locale context format failed'
+);
+
+$locales = $catalog->bundleLocales('project');
+sort($locales);
+expect($locales === ['en'], 'bundle locales list failed');
+
+expect(Rosetta::localeEnglishName('ru') === 'Russian', 'english locale helper failed');
+expect(Rosetta::localeEndonym('de') === 'Deutsch', 'endonym helper failed');
+expect(Gender::OTHER === 'other', 'gender constants changed');
+
+fwrite(STDOUT, "php binding tests passed\n");

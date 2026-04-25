@@ -7,6 +7,9 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod ffi;
+pub use ffi::*;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Gender {
     Masculine,
@@ -389,12 +392,7 @@ impl CatalogBuilder {
         Ok(self)
     }
 
-    pub fn push_json_compat_path(
-        &mut self,
-        bundle: &str,
-        locale: &str,
-        path: &Path,
-    ) -> Result<()> {
+    pub fn push_json_compat_path(&mut self, bundle: &str, locale: &str, path: &Path) -> Result<()> {
         let contents = fs::read_to_string(path).with_context(|| {
             format!(
                 "failed to read compatibility locale file `{}`",
@@ -602,7 +600,11 @@ struct RosettaEntry {
     value: Entry,
 }
 
-fn parse_json_compat_document(locale: &str, source_name: &str, text: &str) -> Result<RosettaDocument> {
+fn parse_json_compat_document(
+    locale: &str,
+    source_name: &str,
+    text: &str,
+) -> Result<RosettaDocument> {
     let parsed: serde_json::Value = serde_json::from_str(text)
         .with_context(|| format!("failed to parse json locale file `{source_name}`"))?;
     let mut entries = Vec::new();

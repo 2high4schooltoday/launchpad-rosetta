@@ -1,0 +1,14 @@
+{
+  "name": "launchpad/rosetta",
+  "description": "PHP bindings for the Launchpad Rosetta localization engine.",
+  "type": "library",
+  "license": "MIT",
+  "autoload": {
+    "files": [
+      "src/LaunchpadRosetta.php"
+    ]
+  },
+  "require": {
+    "php": "^8.1"
+  }
+}

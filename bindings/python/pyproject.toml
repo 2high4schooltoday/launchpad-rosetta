@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "launchpad-rosetta"
+version = "1.3.0"
+description = "Python bindings for the Launchpad Rosetta localization engine."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "2high4schooltoday" }]
+requires-python = ">=3.9"
+
+[tool.setuptools.packages.find]
+include = ["launchpad_rosetta*"]
