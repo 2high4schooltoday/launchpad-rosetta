@@ -2,13 +2,58 @@
 
 This package exposes the Launchpad Rosetta native library through a small Pythonic wrapper.
 
+## Requirements
+
+- Python 3.9+
+- a built `lp_i18n` shared library
+
 The binding looks for the native `lp_i18n` shared library in:
 
 1. `LP_I18N_LIBRARY_PATH`
 2. `target/release`
 3. `target/debug`
 
-From the repository root you can run:
+## Setup
+
+From the repository root:
+
+```bash
+cargo build
+export PYTHONPATH=bindings/python
+```
+
+## Example
+
+```python
+from launchpad_rosetta import Args, CatalogBuilder
+
+source = """--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+hello = Hello, {name}!
+"""
+
+catalog = (
+    CatalogBuilder()
+    .add_rosetta_string("project", "en.lpr", source)
+    .build()
+)
+
+translator = catalog.translator("en")
+print(translator.format("project", "hello", Args().text("name", "World")))
+```
+
+## Notes
+
+- `CatalogBuilder.add_rosetta_string(...)` loads Rosetta source text directly
+- `CatalogBuilder.add_json_compat_string(...)` loads a flat JSON translation object
+- `Catalog.text(...)` and `Catalog.format(...)` are strict
+- `LocaleContext.text(...)` and `LocaleContext.format(...)` fall back to the key on failure
+
+## Testing
+
+From the repository root:
 
 ```bash
 cargo build
