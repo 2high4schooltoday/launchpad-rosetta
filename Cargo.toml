@@ -4,7 +4,7 @@ version = "1.3.0"
 edition = "2024"
 license = "MIT"
 authors = ["2high4schooltoday"]
-description = "Rosetta localization engine extracted from Launchpad for reuse in other Rust projects."
+description = "Standalone Rosetta localization engine for Rust and native language bindings."
 
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
