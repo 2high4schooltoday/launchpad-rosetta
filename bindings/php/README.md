@@ -2,6 +2,8 @@
 
 This package exposes the Launchpad Rosetta native library through PHP FFI.
 
+For the Rosetta file format itself, see [`../../docs/grammar.md`](../../docs/grammar.md).
+
 Requirements:
 
 - PHP 8.1+

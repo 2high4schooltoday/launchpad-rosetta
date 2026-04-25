@@ -2,6 +2,8 @@
 
 This package exposes the Launchpad Rosetta native library to Node.js.
 
+For the Rosetta file format itself, see [`../../docs/grammar.md`](../../docs/grammar.md).
+
 ## Requirements
 
 - Node.js 18+

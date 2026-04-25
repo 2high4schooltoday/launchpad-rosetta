@@ -2,6 +2,8 @@
 
 This package exposes the Launchpad Rosetta native library through a Go wrapper backed by `purego`.
 
+For the Rosetta file format itself, see [`../../docs/grammar.md`](../../docs/grammar.md).
+
 ## Requirements
 
 - Go 1.22+

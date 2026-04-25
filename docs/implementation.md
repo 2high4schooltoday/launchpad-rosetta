@@ -2,6 +2,8 @@
 
 This repository is split into three layers.
 
+For the user-facing source format itself, see [`docs/grammar.md`](grammar.md).
+
 ## 1. Rust Engine
 
 The Rust engine in [`src/lib.rs`](../src/lib.rs) owns:

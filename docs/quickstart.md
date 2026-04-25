@@ -2,6 +2,8 @@
 
 This page shows the recommended way to use Launchpad Rosetta from Rust and from the native bindings.
 
+If you want the full file-format reference, read [`docs/grammar.md`](grammar.md).
+
 ## 1. Build The Native Library
 
 From the repository root:
@@ -111,6 +113,14 @@ require 'bindings/php/src/LaunchpadRosetta.php';
 
 use Launchpad\Rosetta\Args;
 use Launchpad\Rosetta\CatalogBuilder;
+
+$source = <<<'LPR'
+--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+hello = Hello, {name}!
+LPR;
 
 $catalog = (new CatalogBuilder())
     ->addRosettaString('project', 'en.lpr', $source)

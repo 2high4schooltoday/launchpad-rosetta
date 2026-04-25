@@ -2,6 +2,8 @@
 
 This package exposes the Launchpad Rosetta native library through a small Pythonic wrapper.
 
+For the Rosetta file format itself, see [`../../docs/grammar.md`](../../docs/grammar.md).
+
 ## Requirements
 
 - Python 3.9+

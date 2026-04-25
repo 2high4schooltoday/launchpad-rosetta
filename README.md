@@ -25,6 +25,7 @@ It parses Rosetta locale documents, resolves locale fallback chains, formats typ
   - [`bindings/go`](bindings/go)
 - extra docs in:
   - [`docs/quickstart.md`](docs/quickstart.md)
+  - [`docs/grammar.md`](docs/grammar.md)
   - [`docs/implementation.md`](docs/implementation.md)
 
 ## A Rosetta File
@@ -128,6 +129,7 @@ The common flow is:
 ## Docs
 
 - [`docs/quickstart.md`](docs/quickstart.md) for setup and first-use examples
+- [`docs/grammar.md`](docs/grammar.md) for the full Rosetta file format and syntax rules
 - [`docs/implementation.md`](docs/implementation.md) for engine and binding architecture
 - binding-specific READMEs:
   - [`bindings/javascript/README.md`](bindings/javascript/README.md)
