@@ -10,6 +10,7 @@ The Rust engine in [`src/lib.rs`](../src/lib.rs) owns:
 
 - Rosetta parsing
 - selector validation
+- named selector-set parsing for closed custom vocabularies
 - locale fallback resolution
 - formatting logic
 - bundle and translator APIs
@@ -40,6 +41,8 @@ Bindings are intentionally thin wrappers over the native layer:
 - Go uses `purego`
 
 Each binding preserves the same conceptual API so examples stay portable across languages.
+
+Named selector sets are a grammar-level feature, so the bindings do not need special new runtime types for them. Applications continue to pass closed-selector values through the existing `Args.select(...)` APIs.
 
 ## Missing-Key Behavior
 

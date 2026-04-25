@@ -14,7 +14,7 @@ export class RosettaError extends Error {
 export const Gender = Object.freeze({
   MASCULINE: "masculine",
   FEMININE: "feminine",
-  OTHER: "other",
+  NON_BINARY: "non-binary",
 });
 
 function repoRoot() {

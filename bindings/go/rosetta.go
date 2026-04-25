@@ -25,7 +25,7 @@ type Gender string
 const (
 	GenderMasculine Gender = "masculine"
 	GenderFeminine  Gender = "feminine"
-	GenderOther     Gender = "other"
+	GenderNonBinary Gender = "non-binary"
 )
 
 type nativeArg struct {

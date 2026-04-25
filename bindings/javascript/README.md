@@ -54,6 +54,8 @@ catalog.close();
 - `CatalogBuilder` collects source documents and creates a `Catalog`
 - `Translator` returns errors on missing keys
 - `LocaleContext` is the convenience API with default-bundle behavior and key fallback
+- use `Args.select(...)` for named selector sets such as pronouns, titles, and agreement classes declared with `select(name)` in Rosetta source
+- gender arguments use the Rosetta labels `masculine`, `feminine`, and `non-binary`
 - call `catalog.close()` when you are done if you want deterministic cleanup
 
 ## Testing

@@ -6,6 +6,7 @@ from launchpad_rosetta import Args, CatalogBuilder, Gender, locale_english_name
 SAMPLE = """--- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 plain = Welcome
@@ -17,6 +18,15 @@ invite
   | other + admin = {host} invited {count} admins
   | other + * = {host} invited {count} people
   | * + * = {host} invited {count} people
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 """
 
 
@@ -44,6 +54,14 @@ class BindingTests(unittest.TestCase):
             ),
             "Launchpad invited 3 admins",
         )
+        self.assertEqual(
+            translator.format(
+                "project",
+                "reply",
+                Args().select("pronouns", "xe-xem"),
+            ),
+            "Xe replied",
+        )
 
     def test_locale_context_and_helpers(self) -> None:
         catalog = (
@@ -62,6 +80,7 @@ class BindingTests(unittest.TestCase):
         self.assertTrue(catalog.has("en", "project", "invite"))
         self.assertEqual(locale_english_name("ru"), "Russian")
         self.assertEqual(Gender.MASCULINE.value, "masculine")
+        self.assertEqual(Gender.NON_BINARY.value, "non-binary")
 
 
 if __name__ == "__main__":

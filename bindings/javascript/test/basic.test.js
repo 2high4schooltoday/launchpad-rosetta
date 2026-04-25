@@ -12,6 +12,7 @@ import {
 const sample = `--- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 
@@ -22,6 +23,15 @@ invite
   | other + admin = {host} invited {count} admins
   | other + * = {host} invited {count} people
   | * + * = {host} invited {count} people
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 `;
 
 test("formats text and selectors", () => {
@@ -40,6 +50,14 @@ test("formats text and selectors", () => {
     ),
     "Launchpad invited 4 admins",
   );
+  assert.equal(
+    translator.format(
+      "project",
+      "reply",
+      new Args().select("pronouns", "xe-xem"),
+    ),
+    "Xe replied",
+  );
 
   catalog.close();
 });
@@ -47,7 +65,7 @@ test("formats text and selectors", () => {
 test("exposes locale helpers", () => {
   assert.equal(localeEnglishName("ru"), "Russian");
   assert.equal(localeEndonym("de"), "Deutsch");
-  assert.equal(Gender.OTHER, "other");
+  assert.equal(Gender.NON_BINARY, "non-binary");
 });
 
 test("locale context falls back to the key", () => {

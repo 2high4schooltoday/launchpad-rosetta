@@ -61,6 +61,8 @@ php -d ffi.enable=1 your-script.php
 - `Translator` is strict and raises `RosettaError` on missing keys
 - `LocaleContext` is the convenience wrapper and falls back to the key
 - `Args` preserves explicit types such as cardinal, ordinal, gender, select, and list
+- use `Args.select(...)` for named selector sets such as pronouns, titles, and agreement classes declared with `select(name)` in Rosetta source
+- gender arguments use the Rosetta labels `masculine`, `feminine`, and `non-binary`
 
 ## Testing
 

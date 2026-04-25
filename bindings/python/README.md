@@ -52,6 +52,8 @@ print(translator.format("project", "hello", Args().text("name", "World")))
 - `CatalogBuilder.add_json_compat_string(...)` loads a flat JSON translation object
 - `Catalog.text(...)` and `Catalog.format(...)` are strict
 - `LocaleContext.text(...)` and `LocaleContext.format(...)` fall back to the key on failure
+- use `Args.select(...)` for named selector sets such as pronouns, titles, and agreement classes declared with `select(name)` in Rosetta source
+- gender arguments use the Rosetta labels `masculine`, `feminine`, and `non-binary`
 
 ## Testing
 

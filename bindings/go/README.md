@@ -73,6 +73,8 @@ fmt.Println(value)
 - `Catalog.Close()` is recommended for deterministic cleanup
 - `Translator` is strict
 - `LocaleContext` falls back to the key on lookup or formatting failure
+- use `Args.Select(...)` for named selector sets such as pronouns, titles, and agreement classes declared with `select(name)` in Rosetta source
+- gender arguments use the Rosetta labels `masculine`, `feminine`, and `non-binary`
 
 ## Testing
 

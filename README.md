@@ -2,13 +2,16 @@
 
 Launchpad Rosetta is a standalone localization engine for applications that need more than simple string tables.
 
-It parses Rosetta locale documents, resolves locale fallback chains, formats typed arguments, and supports selector-driven translations for plural, ordinal, gender, and custom select values. The core is written in Rust and exposed through a native ABI with bindings for JavaScript, Python, PHP, and Go.
+It parses Rosetta locale documents, resolves locale fallback chains, formats typed arguments, and supports selector-driven translations for plural, ordinal, gender, and custom selectors. The core is written in Rust and exposed through a native ABI with bindings for JavaScript, Python, PHP, and Go.
+
+For pronouns, honorifics, and grammatical agreement, Rosetta now supports named selector sets through `selector-set:` headers and `select(name)` variable declarations. The built-in `gender` kind still exists for compact grammatical branching with the labels `masculine`, `feminine`, and `non-binary`.
 
 ## Why Use It
 
 - structured locale files instead of ad hoc string maps
 - typed formatting arguments for text, cardinal, ordinal, gender, select, and list values
 - selector-based translations for language-aware phrasing
+- named selector vocabularies for pronouns, honorifics, agreement classes, and other app-defined categories
 - locale fallback resolution such as `en-US -> en`
 - reusable native core shared across multiple language runtimes
 - JSON compatibility loading for gradual migration from flat translation maps
@@ -36,16 +39,18 @@ Rosetta documents are meant to be readable and expressive:
 --- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 
-invite
-  {host, count: cardinal, role: select}
-  | one + admin = {host} invited one admin
-  | one + * = {host} invited one person
-  | other + admin = {host} invited {count} admins
-  | other + * = {host} invited {count} people
-  | * + * = {host} invited {count} people
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 ```
 
 The engine loads one or more locale documents into bundles, then translates by `bundle + key + locale`.

@@ -16,7 +16,7 @@ final class Gender
 {
     public const MASCULINE = 'masculine';
     public const FEMININE = 'feminine';
-    public const OTHER = 'other';
+    public const NON_BINARY = 'non-binary';
 }
 
 final class Native

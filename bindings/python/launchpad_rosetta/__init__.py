@@ -16,7 +16,7 @@ class RosettaError(RuntimeError):
 class Gender(str, Enum):
     MASCULINE = "masculine"
     FEMININE = "feminine"
-    OTHER = "other"
+    NON_BINARY = "non-binary"
 
 
 def _repo_root() -> Path:

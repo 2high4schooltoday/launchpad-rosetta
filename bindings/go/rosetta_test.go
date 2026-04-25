@@ -5,6 +5,7 @@ import "testing"
 const sample = `--- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 
@@ -15,6 +16,15 @@ invite
   | other + admin = {host} invited {count} admins
   | other + * = {host} invited {count} people
   | * + * = {host} invited {count} people
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 `
 
 func TestBindings(t *testing.T) {
@@ -52,6 +62,18 @@ func TestBindings(t *testing.T) {
 		t.Fatalf("unexpected selector output: %q", got)
 	}
 
+	got, err = translator.Format(
+		"project",
+		"reply",
+		NewArgs().Select("pronouns", "xe-xem"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "Xe replied" {
+		t.Fatalf("unexpected pronoun output: %q", got)
+	}
+
 	name, err := LocaleEnglishName("ru")
 	if err != nil {
 		t.Fatal(err)
@@ -63,5 +85,8 @@ func TestBindings(t *testing.T) {
 	locale := catalog.LocaleContext("en", "project")
 	if locale.Text("missing") != "missing" {
 		t.Fatalf("expected locale context fallback to key")
+	}
+	if GenderNonBinary != "non-binary" {
+		t.Fatalf("unexpected gender constant: %q", GenderNonBinary)
 	}
 }

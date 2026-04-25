@@ -18,6 +18,7 @@ Rosetta is designed for human-written locale files. It supports:
 - plain string entries
 - placeholders such as `{name}`
 - selector-based entries for plural, ordinal, gender, and custom select values
+- named selector vocabularies through `selector-set:` headers and `select(name)` variables
 - multiline values
 - per-entry annotations
 - locale fallback metadata
@@ -32,14 +33,17 @@ locale: en
 fallback: en
 plural-rule: one other
 ordinal-rule: one two few other
+selector-set: pronouns = he-him, she-her, they-them
 
 @description Greeting shown on the landing page
 hello = Hello, {name}!
 
-files
-  {count: cardinal}
-  | one = {count} file
-  | other = {count} files
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | * = They replied
 ```
 
 The parser expects the first line to be exactly:
@@ -64,6 +68,7 @@ header-line        := "locale: " value
                     | "fallback: " value
                     | "plural-rule: " rule-list
                     | "ordinal-rule: " rule-list
+                    | "selector-set: " identifier " = " selector-set-labels
 
 entries            := entry | blank-line | section-line | annotation-line
 entry              := inline-entry | block-entry
@@ -77,9 +82,20 @@ indented-entry-line := variable-block
 
 variable-block     := "{" variable-decl ("," variable-decl)* "}"
 variable-decl      := identifier [ ":" variable-kind ]
+variable-kind      := "text"
+                    | "cardinal"
+                    | "ordinal"
+                    | "date"
+                    | "currency"
+                    | "gender"
+                    | "list"
+                    | "select"
+                    | "select(" identifier ")"
 
 selector-branch    := "|" selector-label ("+" selector-label)* "=" value
 direct-block-value := "=" value
+
+selector-set-labels := selector-set-label ("," selector-set-label)*
 
 value              := single-line-value | multiline-value
 multiline-value    := "```" newline multiline-content newline "```"
@@ -101,6 +117,7 @@ Supported keys:
 - `fallback`
 - `plural-rule`
 - `ordinal-rule`
+- `selector-set`
 
 Unknown header keys are rejected.
 
@@ -207,6 +224,35 @@ Important current behavior:
 - the declared rule list is used for validation
 - runtime ordinal category calculation is currently built in
 - built-in ordinal logic currently exists for English, with other locales falling back to `other`
+
+### `selector-set`
+
+Optional. Repeatable.
+
+Format:
+
+```text
+selector-set: name = label, label, label
+```
+
+Examples:
+
+```text
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
+selector-set: agreement = masc, fem, neutral-e
+selector-set: title = mr, ms, mx, dr
+```
+
+Rules:
+
+- selector-set names must be valid Rosetta identifiers
+- selector-set names must be unique within the file
+- labels must be non-empty
+- labels must be unique within the set
+- labels must be valid Rosetta identifiers
+- `*` is not allowed in a selector-set declaration because it is a wildcard, not a vocabulary item
+
+Selector-set declarations let you define a closed vocabulary for a later `select(name)` variable.
 
 ## Translation Entries
 
@@ -376,11 +422,12 @@ The parser currently recognizes:
 - `gender`
 - `list`
 - `select`
+- `select(name)`
 
 Example:
 
 ```lpr
-{name, count: cardinal, rank: ordinal, role: select}
+{name, count: cardinal, rank: ordinal, role: select, pronouns: select(pronouns)}
 ```
 
 ### Which Kinds Drive Selector Branching
@@ -391,8 +438,25 @@ Only these kinds participate in selector dispatch:
 - `ordinal`
 - `gender`
 - `select`
+- `select(name)`
 
 Other kinds can still be declared, but they do not create selector axes.
+
+### Open And Closed `select`
+
+Rosetta has two flavors of custom selector:
+
+- `select`: open-ended; any branch label is allowed
+- `select(name)`: closed; branch labels must come from the named selector-set declaration
+
+Use open `select` for application-defined values that are not practical to enumerate.
+
+Use `select(name)` when you want:
+
+- a documented vocabulary
+- validation for branch labels
+- exhaustive coverage checks when no open selector axis is present
+- a clearer contract for translators
 
 ### Duplicate Variable Names
 
@@ -405,20 +469,19 @@ Selector entries let you choose a translation branch based on typed arguments.
 Example:
 
 ```lpr
-invite
-  {host, count: cardinal, role: select}
-  | one + admin = {host} invited one admin
-  | one + * = {host} invited one person
-  | other + admin = {host} invited {count} admins
-  | other + * = {host} invited {count} people
-  | * + * = {host} invited {count} people
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | * = They replied
 ```
 
 In this example:
 
-- `count: cardinal` creates one selector axis
-- `role: select` creates another selector axis
-- each branch provides labels for both axes, in declaration order
+- `pronouns: select(pronouns)` creates a closed selector axis
+- each branch provides one label for that axis
+- the `*` branch acts as a safe fallback for values outside the declared set
 
 ### Selector Branch Syntax
 
@@ -434,7 +497,7 @@ Examples:
 | one = {count} file
 | masculine = He replied
 | one + admin = One admin
-| other + * = Many people
+| xe-xem = Xe replied
 ```
 
 Labels are split by `+`, trimmed, and matched against selector axes from left to right.
@@ -455,13 +518,18 @@ For `gender` axes:
 
 - `masculine`
 - `feminine`
-- `other`
+- `non-binary`
 - or `*`
 
 For `select` axes:
 
 - any label is allowed
 - `*` is also allowed and strongly recommended for fallback behavior
+
+For `select(name)` axes:
+
+- labels must come from the named selector-set declaration
+- or use `*`
 
 ### Wildcards
 
@@ -470,10 +538,10 @@ For `select` axes:
 Example:
 
 ```lpr
-| other + * = {count} people
+| * = They replied
 ```
 
-This matches any `role` value as long as the first axis resolves to `other`.
+This matches any value on that selector axis.
 
 ### Specificity Rules
 
@@ -485,11 +553,11 @@ When more than one branch matches:
 So:
 
 ```lpr
-| other + admin = {count} admins
-| other + * = {count} people
+| xe-xem = Xe replied
+| * = They replied
 ```
 
-will use the first branch when `role = admin`.
+will use the first branch when the selector resolves to `xe-xem`.
 
 If two matching branches have the same specificity, the earlier branch wins.
 
@@ -515,9 +583,9 @@ If a selector entry has more than one axis and any branch uses `*`, then at leas
 
 This prevents partially wildcarded selector sets from leaving uncovered gaps.
 
-#### Rule 4: Custom `select` axes require a wildcard fallback on that axis
+#### Rule 4: Open `select` axes require a wildcard fallback on that axis
 
-For every `select` axis, at least one branch must use `*` in that axis position.
+For every open `select` axis, at least one branch must use `*` in that axis position.
 
 Example:
 
@@ -533,10 +601,11 @@ If an entry uses only:
 - `cardinal`
 - `ordinal`
 - `gender`
+- `select(name)`
 
 then the validator checks that every possible combination is covered by at least one branch.
 
-If the entry includes a dynamic `select` axis, exhaustive coverage is not checked because the value space is open-ended.
+If the entry includes an open `select` axis, exhaustive coverage is not checked because the value space is open-ended.
 
 ## Cardinal Selectors
 
@@ -607,7 +676,7 @@ Gender selectors use these labels:
 
 - `masculine`
 - `feminine`
-- `other`
+- `non-binary`
 
 Example:
 
@@ -616,12 +685,23 @@ reply
   {gender: gender}
   | masculine = He replied
   | feminine = She replied
-  | other = They replied
+  | non-binary = They replied
 ```
+
+`other` is not a valid gender label in Rosetta. Use `non-binary` explicitly.
+
+Use `gender` when you want a compact closed grammatical selector. For pronouns, honorifics, kinship terms, and agreement systems that vary by product or locale policy, prefer `selector-set` plus `select(name)`.
 
 ## Custom Select Selectors
 
-Custom selects use the raw string value of the `select` argument.
+Custom selects come in two forms:
+
+- open `select`
+- closed `select(name)`
+
+### Open `select`
+
+Open `select` uses the raw string value of the `select` argument.
 
 Example:
 
@@ -634,6 +714,30 @@ badge
 ```
 
 This is useful when you have application-defined categories.
+
+### Closed `select(name)`
+
+Closed `select(name)` uses a named selector-set declared in the file header.
+
+Example:
+
+```lpr
+--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
+```
+
+This is the recommended model for pronouns, titles, and grammatical agreement classes when you want a documented vocabulary and stronger validation.
 
 ## Multiline Values
 
@@ -910,7 +1014,10 @@ If you are just getting started, these conventions work well:
 - keep keys stable and descriptive, such as `home.title` or `dialog.confirm`
 - use inline entries for short strings
 - use block entries for anything with selectors or multiline text
-- always include a wildcard fallback for `select` axes
+- use `selector-set` plus `select(name)` for pronouns, titles, and agreement classes
+- always include a wildcard fallback for open `select` axes
+- keep a wildcard fallback for closed selectors too when you want safe behavior for unexpected runtime values
+- prefer neutral wording when a message does not need person-specific branching
 - prefer complete branch coverage instead of relying on implicit behavior
 - use annotations for translator notes and tooling metadata
 - group related keys with `[Section]` markers if that helps readability
@@ -933,6 +1040,7 @@ locale: en-US
 fallback: en
 plural-rule: one other
 ordinal-rule: one two few other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 [Home]
 
@@ -949,6 +1057,15 @@ home.badge
   | admin = Administrator
   | moderator = Moderator
   | * = Member
+
+home.reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 
 home.place
   {rank: ordinal}

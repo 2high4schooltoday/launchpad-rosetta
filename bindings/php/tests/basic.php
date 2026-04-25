@@ -20,6 +20,7 @@ $sample = <<<'LPR'
 --- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 plain = Welcome
@@ -31,6 +32,15 @@ invite
   | other + admin = {host} invited {count} admins
   | other + * = {host} invited {count} people
   | * + * = {host} invited {count} people
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 LPR;
 
 $catalog = (new CatalogBuilder())
@@ -54,6 +64,14 @@ expect(
     ) === 'Launchpad invited 4 admins',
     'selector formatting failed'
 );
+expect(
+    $translator->format(
+        'project',
+        'reply',
+        (new Args())->select('pronouns', 'xe-xem')
+    ) === 'Xe replied',
+    'pronoun selector formatting failed'
+);
 expect($translator->text('legacy', 'farewell') === 'Bye', 'json compat loading failed');
 
 $locale = $catalog->localeContext('en', 'project');
@@ -70,6 +88,6 @@ expect($locales === ['en'], 'bundle locales list failed');
 
 expect(Rosetta::localeEnglishName('ru') === 'Russian', 'english locale helper failed');
 expect(Rosetta::localeEndonym('de') === 'Deutsch', 'endonym helper failed');
-expect(Gender::OTHER === 'other', 'gender constants changed');
+expect(Gender::NON_BINARY === 'non-binary', 'gender constants changed');
 
 fwrite(STDOUT, "php binding tests passed\n");

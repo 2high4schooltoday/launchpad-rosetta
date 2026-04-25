@@ -106,8 +106,32 @@ fn parse_gender(value: &str) -> Result<Gender> {
     match value.trim().to_ascii_lowercase().as_str() {
         "masculine" => Ok(Gender::Masculine),
         "feminine" => Ok(Gender::Feminine),
-        "other" => Ok(Gender::Other),
+        "non-binary" => Ok(Gender::NonBinary),
         other => bail!("unsupported gender `{other}`"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_gender;
+
+    use crate::Gender;
+
+    #[test]
+    fn parses_non_binary_gender() {
+        assert_eq!(
+            parse_gender("non-binary").expect("non-binary should parse"),
+            Gender::NonBinary
+        );
+    }
+
+    #[test]
+    fn rejects_legacy_other_gender() {
+        let error = parse_gender("other").expect_err("legacy gender should be rejected");
+        assert!(
+            error.to_string().contains("unsupported gender `other`"),
+            "unexpected error: {error}"
+        );
     }
 }
 

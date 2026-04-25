@@ -11,10 +11,11 @@ mod ffi;
 pub use ffi::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Gender {
     Masculine,
     Feminine,
-    Other,
+    NonBinary,
 }
 
 impl Gender {
@@ -22,7 +23,7 @@ impl Gender {
         match self {
             Self::Masculine => "masculine",
             Self::Feminine => "feminine",
-            Self::Other => "other",
+            Self::NonBinary => "non-binary",
         }
     }
 }
@@ -234,6 +235,7 @@ struct SelectorEntry {
 struct VariableDecl {
     name: String,
     kind: VariableKind,
+    selector_set: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -264,10 +266,26 @@ impl VariableKind {
     }
 }
 
+fn parse_variable_kind(value: &str) -> Option<(VariableKind, Option<String>)> {
+    let value = value.trim();
+    if let Some(inner) = value
+        .strip_prefix("select(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        let name = inner.trim();
+        if is_valid_rosetta_identifier(name) {
+            return Some((VariableKind::Select, Some(name.to_owned())));
+        }
+        return None;
+    }
+    VariableKind::from_str(value).map(|kind| (kind, None))
+}
+
 #[derive(Debug, Clone)]
 struct SelectorAxis {
     name: String,
     kind: VariableKind,
+    selector_set: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -646,6 +664,7 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
     let mut fallback = None;
     let mut plural_rule = None;
     let mut ordinal_rule = None;
+    let mut selector_sets = HashMap::<String, Vec<String>>::new();
 
     while let Some((_, line)) = lines.peek() {
         if line.trim().is_empty() {
@@ -667,6 +686,16 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
             "fallback" => fallback = Some(normalize_locale_tag(value)),
             "plural-rule" => plural_rule = Some(split_rule_list(value)),
             "ordinal-rule" => ordinal_rule = Some(split_rule_list(value)),
+            "selector-set" => {
+                let (name, labels) =
+                    parse_selector_set_declaration(value, source_name, line_number + 1)?;
+                if selector_sets.insert(name.clone(), labels).is_some() {
+                    bail!(
+                        "Rosetta file `{source_name}` redeclares selector-set `{name}` on line {}",
+                        line_number + 1
+                    );
+                }
+            }
             other => bail!("unknown Rosetta header key `{other}` in `{source_name}`"),
         }
     }
@@ -719,6 +748,7 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
                 &locale,
                 &plural_rule,
                 ordinal_rule.as_deref().unwrap_or(&[]),
+                &selector_sets,
                 &RosettaEntry {
                     key: key.to_owned(),
                     annotations: pending_annotations.clone(),
@@ -765,6 +795,7 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
             if trimmed_child.starts_with('{') && trimmed_child.ends_with('}') {
                 variables.extend(parse_variable_decls(
                     trimmed_child,
+                    &selector_sets,
                     source_name,
                     child_line_number + 1,
                 )?);
@@ -819,6 +850,7 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
                 .map(|variable| SelectorAxis {
                     name: variable.name.clone(),
                     kind: variable.kind,
+                    selector_set: variable.selector_set.clone(),
                 })
                 .collect::<Vec<_>>();
             Entry::Selector(SelectorEntry {
@@ -838,6 +870,7 @@ fn parse_rosetta_document(source_name: &str, text: &str) -> Result<RosettaDocume
             &locale,
             &plural_rule,
             ordinal_rule.as_deref().unwrap_or(&[]),
+            &selector_sets,
             &entry,
         )?;
         entries.push(entry);
@@ -939,6 +972,7 @@ fn parse_multiline_value(
 
 fn parse_variable_decls(
     input: &str,
+    selector_sets: &HashMap<String, Vec<String>>,
     source_name: &str,
     line_number: usize,
 ) -> Result<Vec<VariableDecl>> {
@@ -963,16 +997,25 @@ fn parse_variable_decls(
                 line_number
             );
         }
-        let Some(kind) = VariableKind::from_str(kind) else {
+        let Some((kind, selector_set)) = parse_variable_kind(kind) else {
             bail!(
                 "unknown variable type `{kind}` on line {} in `{source_name}`",
                 line_number
             );
         };
+        if let Some(set_name) = selector_set.as_ref() {
+            if !selector_sets.contains_key(set_name) {
+                bail!(
+                    "unknown selector-set `{set_name}` on line {} in `{source_name}`",
+                    line_number
+                );
+            }
+        }
         if seen.insert(name.to_owned()) {
             variables.push(VariableDecl {
                 name: name.to_owned(),
                 kind,
+                selector_set,
             });
         }
     }
@@ -983,6 +1026,7 @@ fn validate_entry(
     locale: &str,
     plural_rule: &[String],
     ordinal_rule: &[String],
+    selector_sets: &HashMap<String, Vec<String>>,
     entry: &RosettaEntry,
 ) -> Result<()> {
     let _ = &entry.annotations;
@@ -990,11 +1034,6 @@ fn validate_entry(
     match &entry.value {
         Entry::Value(_) => Ok(()),
         Entry::Selector(selector) => {
-            let selector_kinds = selector
-                .selector_axes
-                .iter()
-                .map(|axis| axis.kind)
-                .collect::<Vec<_>>();
             if selector.selector_axes.is_empty() {
                 bail!(
                     "Rosetta entry `{}` uses selector branches without selector variables",
@@ -1012,7 +1051,15 @@ fn validate_entry(
                     );
                 }
                 for (label, axis) in branch.labels.iter().zip(&selector.selector_axes) {
-                    validate_selector_label(locale, entry, axis, label, plural_rule, ordinal_rule)?;
+                    validate_selector_label(
+                        locale,
+                        entry,
+                        axis,
+                        label,
+                        plural_rule,
+                        ordinal_rule,
+                        selector_sets,
+                    )?;
                 }
             }
             if selector.selector_axes.len() > 1
@@ -1032,6 +1079,7 @@ fn validate_entry(
             }
             for axis in &selector.selector_axes {
                 if axis.kind == VariableKind::Select
+                    && axis.selector_set.is_none()
                     && !selector.branches.iter().any(|branch| {
                         selector
                             .selector_axes
@@ -1050,9 +1098,13 @@ fn validate_entry(
                 }
             }
 
-            let has_dynamic_select = selector_kinds.contains(&VariableKind::Select);
+            let has_dynamic_select = selector
+                .selector_axes
+                .iter()
+                .any(|axis| axis.kind == VariableKind::Select && axis.selector_set.is_none());
             if !has_dynamic_select {
-                let combinations = selector_combinations(selector, plural_rule, ordinal_rule);
+                let combinations =
+                    selector_combinations(selector, plural_rule, ordinal_rule, selector_sets);
                 for combination in combinations {
                     if !selector
                         .branches
@@ -1084,6 +1136,7 @@ fn validate_selector_label(
     label: &str,
     plural_rule: &[String],
     ordinal_rule: &[String],
+    selector_sets: &HashMap<String, Vec<String>>,
 ) -> Result<()> {
     if label == "*" {
         return Ok(());
@@ -1091,8 +1144,17 @@ fn validate_selector_label(
     let valid = match axis.kind {
         VariableKind::Cardinal => plural_rule.iter().any(|item| item == label),
         VariableKind::Ordinal => ordinal_rule.iter().any(|item| item == label),
-        VariableKind::Gender => matches!(label, "masculine" | "feminine" | "other"),
-        VariableKind::Select => true,
+        VariableKind::Gender => matches!(label, "masculine" | "feminine" | "non-binary"),
+        VariableKind::Select => axis
+            .selector_set
+            .as_ref()
+            .map(|set_name| {
+                selector_sets
+                    .get(set_name)
+                    .map(|labels| labels.iter().any(|item| item == label))
+                    .unwrap_or(false)
+            })
+            .unwrap_or(true),
         _ => false,
     };
     if valid {
@@ -1110,6 +1172,7 @@ fn selector_combinations(
     selector: &SelectorEntry,
     plural_rule: &[String],
     ordinal_rule: &[String],
+    selector_sets: &HashMap<String, Vec<String>>,
 ) -> Vec<Vec<String>> {
     let mut dimensions = Vec::<Vec<String>>::new();
     for axis in &selector.selector_axes {
@@ -1119,9 +1182,13 @@ fn selector_combinations(
             VariableKind::Gender => vec![
                 "masculine".to_owned(),
                 "feminine".to_owned(),
-                "other".to_owned(),
+                "non-binary".to_owned(),
             ],
-            VariableKind::Select => vec!["*".to_owned()],
+            VariableKind::Select => axis
+                .selector_set
+                .as_ref()
+                .and_then(|set_name| selector_sets.get(set_name).cloned())
+                .unwrap_or_else(|| vec!["*".to_owned()]),
             _ => Vec::new(),
         };
         dimensions.push(labels);
@@ -1290,6 +1357,63 @@ fn split_rule_list(value: &str) -> Vec<String> {
         .map(|item| item.trim().to_owned())
         .filter(|item| !item.is_empty())
         .collect()
+}
+
+fn parse_selector_set_declaration(
+    value: &str,
+    source_name: &str,
+    line_number: usize,
+) -> Result<(String, Vec<String>)> {
+    let Some((name, labels_src)) = value.split_once('=') else {
+        bail!(
+            "Rosetta selector-set on line {} in `{source_name}` must look like `selector-set: name = label, label`",
+            line_number
+        );
+    };
+    let name = name.trim();
+    if !is_valid_rosetta_identifier(name) {
+        bail!(
+            "invalid selector-set name `{name}` on line {} in `{source_name}`",
+            line_number
+        );
+    }
+    let mut labels = Vec::new();
+    let mut seen = HashSet::new();
+    for raw_label in labels_src.split(',') {
+        let label = raw_label.trim();
+        if label.is_empty() {
+            bail!(
+                "selector-set `{name}` on line {} in `{source_name}` contains an empty label",
+                line_number
+            );
+        }
+        if label == "*" {
+            bail!(
+                "selector-set `{name}` on line {} in `{source_name}` must not include `*`",
+                line_number
+            );
+        }
+        if !is_valid_rosetta_identifier(label) {
+            bail!(
+                "invalid selector-set label `{label}` on line {} in `{source_name}`",
+                line_number
+            );
+        }
+        if !seen.insert(label.to_owned()) {
+            bail!(
+                "selector-set `{name}` on line {} in `{source_name}` contains duplicate label `{label}`",
+                line_number
+            );
+        }
+        labels.push(label.to_owned());
+    }
+    if labels.is_empty() {
+        bail!(
+            "selector-set `{name}` on line {} in `{source_name}` must declare at least one label",
+            line_number
+        );
+    }
+    Ok((name.to_owned(), labels))
 }
 
 fn normalize_locale_tag(value: &str) -> String {
@@ -1517,5 +1641,208 @@ hello = Hello
             .expect("catalog should build");
         let translator = catalog.translator("en-US").expect("translator");
         assert_eq!(translator.text("project", "hello").expect("text"), "Hello");
+    }
+
+    #[test]
+    fn formats_named_selector_set_pronouns() {
+        let catalog = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "pronouns",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
+"#,
+            )
+            .expect("rosetta should parse")
+            .build()
+            .expect("catalog should build");
+        let translator = catalog.translator("en").expect("translator");
+        assert_eq!(
+            translator
+                .format("project", "reply", Args::new().select("pronouns", "xe-xem"),)
+                .expect("format"),
+            "Xe replied"
+        );
+    }
+
+    #[test]
+    fn uses_wildcard_for_unknown_named_selector_value() {
+        let catalog = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "pronouns-fallback",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | * = They replied
+"#,
+            )
+            .expect("rosetta should parse")
+            .build()
+            .expect("catalog should build");
+        let translator = catalog.translator("en").expect("translator");
+        assert_eq!(
+            translator
+                .format(
+                    "project",
+                    "reply",
+                    Args::new().select("pronouns", "fae-faer"),
+                )
+                .expect("format"),
+            "They replied"
+        );
+    }
+
+    #[test]
+    fn formats_non_binary_gender_selector() {
+        let catalog = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "gender",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+reply
+  {gender: gender}
+  | masculine = He replied
+  | feminine = She replied
+  | non-binary = They replied
+"#,
+            )
+            .expect("rosetta should parse")
+            .build()
+            .expect("catalog should build");
+        let translator = catalog.translator("en").expect("translator");
+        assert_eq!(
+            translator
+                .format(
+                    "project",
+                    "reply",
+                    Args::new().gender("gender", Gender::NonBinary),
+                )
+                .expect("format"),
+            "They replied"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_selector_set_reference() {
+        let error = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "missing-selector-set",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+reply
+  {pronouns: select(pronouns)}
+  | * = They replied
+"#,
+            )
+            .expect_err("unknown selector-set should be rejected");
+        assert!(
+            error
+                .to_string()
+                .contains("unknown selector-set `pronouns`"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_named_selector_label() {
+        let error = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "invalid-selector-label",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+selector-set: pronouns = he-him, they-them
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | ze-zir = Ze replied
+  | * = They replied
+"#,
+            )
+            .expect_err("invalid selector-set branch label should be rejected");
+        assert!(
+            error
+                .to_string()
+                .contains("invalid selector label `ze-zir` for axis `pronouns`"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn rejects_incomplete_named_selector_coverage() {
+        let error = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "incomplete-selector-set",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+selector-set: pronouns = he-him, they-them
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+"#,
+            )
+            .expect_err("closed selector-set coverage should be enforced");
+        assert!(
+            error
+                .to_string()
+                .contains("missing a selector branch for `they-them`"),
+            "unexpected error: {error}"
+        );
+    }
+
+    #[test]
+    fn rejects_legacy_other_gender_selector_label() {
+        let error = Catalog::builder()
+            .add_rosetta_str(
+                "project",
+                "legacy-gender",
+                r#"--- launchpad-rosetta 1
+locale: en
+plural-rule: one other
+
+reply
+  {gender: gender}
+  | masculine = He replied
+  | feminine = She replied
+  | other = They replied
+"#,
+            )
+            .expect_err("legacy gender selector label should be rejected");
+        assert!(
+            error
+                .to_string()
+                .contains("invalid selector label `other` for axis `gender`"),
+            "unexpected error: {error}"
+        );
     }
 }

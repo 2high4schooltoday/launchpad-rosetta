@@ -4,6 +4,8 @@ This page shows the recommended way to use Launchpad Rosetta from Rust and from 
 
 If you want the full file-format reference, read [`docs/grammar.md`](grammar.md).
 
+For pronouns, honorifics, and grammatical agreement, prefer named selector sets with `selector-set:` headers and `select(name)` variables. The built-in `gender` kind is still available when you want a compact closed selector with `masculine`, `feminine`, and `non-binary`.
+
 ## 1. Build The Native Library
 
 From the repository root:
@@ -22,6 +24,7 @@ Example `en.lpr`:
 --- launchpad-rosetta 1
 locale: en
 plural-rule: one other
+selector-set: pronouns = he-him, she-her, they-them, ze-zir, xe-xem
 
 hello = Hello, {name}!
 
@@ -29,6 +32,15 @@ files
   {count: cardinal}
   | one = {count} file
   | other = {count} files
+
+reply
+  {pronouns: select(pronouns)}
+  | he-him = He replied
+  | she-her = She replied
+  | they-them = They replied
+  | ze-zir = Ze replied
+  | xe-xem = Xe replied
+  | * = They replied
 ```
 
 ## 3. Choose The API Layer
@@ -191,6 +203,14 @@ If you already have a flat JSON map such as:
 you can load it with the JSON compatibility helpers instead of rewriting it immediately into Rosetta format.
 
 These helpers expect a flat object of `string -> string`.
+
+## Pronouns And Agreement
+
+When you need person-sensitive language, keep identity, pronouns, and grammatical agreement separate:
+
+- use `text` for self-described identity labels that do not need branching
+- use `select(name)` for pronouns, titles, and agreement classes
+- keep a `*` fallback branch when you want safe behavior for values outside the declared selector set
 
 ## Troubleshooting
 
